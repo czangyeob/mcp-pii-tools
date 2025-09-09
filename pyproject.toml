@@ -1,0 +1,27 @@
+[project]
+name = "mcp-pii-tools"
+version = "0.1.0"
+description = "Model Context Protocol을 위한 PII(개인식별정보) 탐지, 익명화, 암호화 및 복호화 도구입니다."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "cryptography>=45.0.7",
+    "langextract[openai]>=1.0.9",
+    "mcp>=1.13.1",
+    "openai>=1.105.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+    "black>=23.0.0",
+    "flake8>=6.0.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["mcp_pii_tools", "pii_crypto"]
