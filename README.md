@@ -367,7 +367,14 @@ python pii_crypto.py
 
 ### 1. 환경변수 설정
 
-#### **방법 1: 템플릿 파일 사용 (권장)**
+#### **방법 1: 자동 설정 스크립트 사용 (가장 쉬움)**
+
+```bash
+# 대화형 설정 스크립트 실행
+uv run python setup_env.py
+```
+
+#### **방법 2: 템플릿 파일 사용**
 
 ```bash
 # 템플릿 파일을 .env로 복사
@@ -377,18 +384,47 @@ cp env.template.txt .env
 nano .env  # 또는 vim, code 등
 ```
 
-#### **방법 2: 직접 생성**
+#### **방법 3: 직접 생성**
 
+**OpenAI 사용 시:**
 ```bash
 # .env 파일 생성
-echo "OPENAI_API_KEY=your_openai_api_key_here" > .env
+echo "PII_PROVIDER=openai" > .env
+echo "OPENAI_API_KEY=your_openai_api_key_here" >> .env
 echo "PII_MASTER_KEY=your_secure_master_key_here" >> .env
+echo "PII_MODEL_ID=gpt-4o" >> .env
+```
+
+**vLLM 사용 시:**
+```bash
+# .env 파일 생성
+echo "PII_PROVIDER=vllm" > .env
+echo "VLLM_API_KEY=your_vllm_api_key_here" >> .env
+echo "PII_MASTER_KEY=your_secure_master_key_here" >> .env
+echo "PII_MODEL_ID=qwen3-235b-awq" >> .env
+echo "VLLM_BASE_URL=https://qwen.smartmind.team/v1" >> .env
+echo "VLLM_TIMEOUT=600" >> .env
+echo "VLLM_TEMPERATURE=0.0" >> .env
+echo "VLLM_MAX_TOKENS=4096" >> .env
 ```
 
 #### **필수 환경변수**
 
+- `PII_MASTER_KEY`: PII 암호화용 마스터 키 (선택사항, 기본값: "pii_master_key_1!smartmind")
+
+#### **Provider별 환경변수**
+
+**OpenAI 사용 시:**
 - `OPENAI_API_KEY`: OpenAI API 키 (https://platform.openai.com/api-keys)
-- `PII_MASTER_KEY`: PII 암호화용 마스터 키 (32자 이상 권장)
+- `PII_MODEL_ID`: 모델 ID (기본값: gpt-4o)
+
+**vLLM 사용 시:**
+- `VLLM_API_KEY`: vLLM API 키 (OPENAI_API_KEY와 동일하게 사용 가능)
+- `VLLM_BASE_URL`: vLLM 서버 URL (기본값: https://qwen.smartmind.team/v1)
+- `PII_MODEL_ID`: 모델 ID (기본값: qwen3-235b-awq)
+- `VLLM_TIMEOUT`: 요청 타임아웃 (초, 기본값: 600)
+- `VLLM_TEMPERATURE`: 온도 (기본값: 0.0)
+- `VLLM_MAX_TOKENS`: 최대 토큰 수 (기본값: 4096)
 
 #### **마스터 키 생성 방법**
 
@@ -454,11 +490,7 @@ Claude Desktop에서 MCP 서버를 사용하려면 설정 파일을 수정해야
   "mcpServers": {
     "mcp-pii-tools": {
       "command": "/opt/homebrew/bin/uv",
-      "args": ["run", "--directory", "/Users/matthew/Workspace/mcp-pii-tools", "python", "mcp_pii_tools.py"],
-      "env": {
-        "OPENAI_API_KEY": "your_openai_api_key_here",
-        "PII_MASTER_KEY": "your_secure_master_key_here"
-      }
+      "args": ["run", "--directory", "/Users/matthew/Workspace/mcp-pii-tools", "python", "mcp_pii_tools.py"]
     }
   }
 }
@@ -485,24 +517,53 @@ Claude Desktop에서 MCP 서버를 사용하려면 설정 파일을 수정해야
   "mcpServers": {
     "mcp-pii-tools": {
       "command": "python",
-      "args": ["/Users/matthew/Workspace/mcp-pii-tools/mcp_pii_tools.py"],
-      "env": {
-        "OPENAI_API_KEY": "your_openai_api_key_here",
-        "PII_MASTER_KEY": "your_secure_master_key_here"
-      }
+      "args": ["/Users/matthew/Workspace/mcp-pii-tools/mcp_pii_tools.py"]
     }
   }
 }
 ```
 
-### 3. 설정 방법
+### 3. 환경변수 설정
+
+**중요**: API 키와 설정은 JSON 파일이 아닌 환경변수로 관리합니다.
+
+#### **방법 1: 자동 설정 스크립트 사용 (권장)**
+
+```bash
+# 프로젝트 디렉터리에서 실행
+uv run python setup_env.py
+```
+
+#### **방법 2: .env 파일 사용**
+
+```bash
+# 템플릿 파일을 .env로 복사
+cp env.template.txt .env
+
+# .env 파일을 편집하여 실제 값 입력
+nano .env  # 또는 vim, code 등
+```
+
+#### **방법 3: 시스템 환경변수 설정**
+
+```bash
+# macOS/Linux
+export OPENAI_API_KEY="your_openai_api_key_here"
+export PII_MASTER_KEY="your_secure_master_key_here"
+
+# Windows
+set OPENAI_API_KEY=your_openai_api_key_here
+set PII_MASTER_KEY=your_secure_master_key_here
+```
+
+### 4. 설정 완료
 
 1. **Claude Desktop 종료**
-2. **설정 파일 편집** (위 경로의 JSON 파일)
+2. **환경변수 설정** (위 방법 중 하나 선택)
 3. **Claude Desktop 재시작**
 4. **MCP 서버 연결 확인**
 
-### 4. 사용 예시
+### 5. 사용 예시
 
 Claude Desktop에서 다음과 같이 사용할 수 있습니다:
 
@@ -528,22 +589,40 @@ Cursor에서 MCP 서버를 사용하려면 설정을 추가해야 합니다.
   "mcpServers": {
     "mcp-pii-tools": {
       "command": "uv",
-      "args": ["run", "python", "/Users/matthew/Workspace/mcp-hello/mcp_pii_tools.py"],
-      "env": {
-        "OPENAI_API_KEY": "your_openai_api_key_here",
-        "PII_MASTER_KEY": "your_secure_master_key_here"
-      }
+      "args": ["run", "python", "/Users/matthew/Workspace/mcp-pii-tools/mcp_pii_tools.py"]
     }
   }
 }
 ```
 
-### 3. Cursor에서 사용
+### 3. 환경변수 설정
+
+**중요**: API 키와 설정은 JSON 파일이 아닌 환경변수로 관리합니다.
+
+#### **방법 1: 자동 설정 스크립트 사용 (권장)**
+
+```bash
+# 프로젝트 디렉터리에서 실행
+uv run python setup_env.py
+```
+
+#### **방법 2: .env 파일 사용**
+
+```bash
+# 템플릿 파일을 .env로 복사
+cp env.template.txt .env
+
+# .env 파일을 편집하여 실제 값 입력
+nano .env  # 또는 vim, code 등
+```
+
+### 4. Cursor에서 사용
 
 1. **Cursor 설정 열기** (Cmd/Ctrl + ,)
 2. **MCP 설정 추가**
-3. **Cursor 재시작**
-4. **MCP 도구 사용**
+3. **환경변수 설정** (위 방법 중 하나 선택)
+4. **Cursor 재시작**
+5. **MCP 도구 사용**
 
 ## 🔧 수동 테스트
 

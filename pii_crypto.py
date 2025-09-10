@@ -38,11 +38,7 @@ class PIICrypto:
             master_key: 마스터 키 (환경변수 PII_MASTER_KEY에서 가져오거나 제공)
         """
         if master_key is None:
-            master_key = os.environ.get("PII_MASTER_KEY")
-            if not master_key:
-                # 개발용 기본 키 (실제 운영에서는 반드시 환경변수 설정 필요)
-                master_key = "dev-master-key-change-in-production-12345678"
-                print("⚠️ 경고: 기본 마스터 키 사용 중. 운영 환경에서는 PII_MASTER_KEY 환경변수를 설정하세요.")
+            master_key = os.environ.get("PII_MASTER_KEY", "pii_master_key_1!smartmind")
         
         self.config = self._generate_keys(master_key)
         

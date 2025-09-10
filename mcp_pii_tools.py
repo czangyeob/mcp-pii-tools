@@ -6,6 +6,7 @@ PII 탐지 및 처리 기능을 MCP Tool로 제공
 
 import os
 import re
+import sys
 import time
 from typing import Dict, List, Optional, Any
 from dataclasses import dataclass, asdict
@@ -13,6 +14,7 @@ from dataclasses import dataclass, asdict
 import langextract as lx
 from pii_crypto import PIICrypto
 from openai import OpenAI
+from vllm_provider import VLLMProvider, ModelProviderFactory, get_provider_config
 
 from mcp.server.fastmcp import FastMCP
 import logging
@@ -23,6 +25,15 @@ logger = logging.getLogger(__name__)
 
 mcp = FastMCP("hello-mcp")
 
+# 전역 PII 탐지기 인스턴스 (서버 시작 시 초기화)
+_global_detector = None
+
+def get_detector():
+    """전역 PII 탐지기 인스턴스를 반환합니다."""
+    global _global_detector
+    if _global_detector is None:
+        _global_detector = MCPPIIDetector()
+    return _global_detector
 
 # 환경 변수 로드 (Claude Desktop에서 직접 설정됨)
 # load_dotenv()
@@ -50,9 +61,26 @@ class MCPPIIDetector:
     
     def __init__(self):
         """PII 탐지기 초기화"""
-        self.api_key = os.environ.get("OPENAI_API_KEY")
+        # Provider 설정 로드
+        self.provider_config = get_provider_config()
+        self.provider_type = self.provider_config["provider_type"]
+        self.model_id = self.provider_config["model_id"]
+        self.api_key = self.provider_config["api_key"]
+        
+        # MCP 서버 시작 시 Provider 정보를 stderr로 출력
+        print(f"🚀 MCP PII Tools 시작 - Provider: {self.provider_type.upper()}, Model: {self.model_id}", file=sys.stderr)
+        
         if not self.api_key:
-            raise ValueError("OpenAI API 키가 설정되지 않았습니다. .env 파일을 확인하세요.")
+            raise ValueError(f"{self.provider_type.upper()} API 키가 설정되지 않았습니다. 환경변수를 확인하세요.")
+        
+        # Provider 인스턴스 생성
+        self.provider = ModelProviderFactory.create_provider(
+            provider_type=self.provider_type,
+            model_id=self.model_id,
+            api_key=self.api_key
+        )
+        
+        logger.info(f"PII 탐지기 초기화 완료 - Provider: {self.provider_type}, Model: {self.model_id}")
         
         # langextract 예제 데이터 설정
         self.examples = [
@@ -136,18 +164,27 @@ class MCPPIIDetector:
         try:
             start_time = time.time()
             
-            # OpenAI 환경 설정
-            os.environ["OPENAI_BASE_URL"] = "https://api.openai.com/v1"
-            
-            # langextract로 PII 탐지
-            result = lx.extract(
-                text_or_documents=text,
-                prompt_description=self.prompt,
-                examples=self.examples,
-                model_id="gpt-4o",
-                api_key=self.api_key,
-                fence_output=True
-            )
+            # Provider에 따른 langextract 호출
+            if self.provider_type == "vllm":
+                # vLLM Provider 사용
+                result = lx.extract(
+                    text_or_documents=text,
+                    prompt_description=self.prompt,
+                    examples=self.examples,
+                    model=self.provider,  # 커스텀 Provider 인스턴스 사용
+                    use_schema_constraints=False
+                )
+            else:
+                # OpenAI Provider 사용 (기본)
+                os.environ["OPENAI_BASE_URL"] = "https://api.openai.com/v1"
+                result = lx.extract(
+                    text_or_documents=text,
+                    prompt_description=self.prompt,
+                    examples=self.examples,
+                    model_id=self.model_id,
+                    api_key=self.api_key,
+                    fence_output=True
+                )
             
             # 결과를 PIIItem 리스트로 변환
             pii_items = []
@@ -375,7 +412,7 @@ class MCPPIIProcessor:
     
     def __init__(self):
         """PII 처리기 초기화"""
-        self.detector = MCPPIIDetector()
+        self.detector = get_detector()
         self.openai_client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
         
         print("✅ MCP PII Processor 초기화 완료")
@@ -499,7 +536,7 @@ def mcp_detect_pii(text: str) -> Dict[str, Any]:
     Returns:
         Dict[str, Any]: 탐지 결과
     """
-    detector = MCPPIIDetector()
+    detector = get_detector()
     return detector.detect_pii(text)
 
 @mcp.tool()
@@ -542,7 +579,7 @@ def mcp_anonymize_text(text: str, pii_items: List[Dict[str, Any]]) -> str:
     Returns:
         str: 익명화된 텍스트
     """
-    detector = MCPPIIDetector()
+    detector = get_detector()
     pii_objects = [PIIItem(**item) for item in pii_items]
     return detector.anonymize_text(text, pii_objects)
 
@@ -1137,6 +1174,20 @@ if __name__ == "__main__":
     # 서버 정보 출력
     logger.info("Starting MCP server: pii-tools-mcp")
     logger.info("Available tools: detect_pii, process_text, batch_process, anonymize_text, encrypt_pii_item, decrypt_pii_item, encrypt_text_pii, decrypt_text_pii")
+    
+    # Provider 정보를 stderr로 출력
+    try:
+        provider_config = get_provider_config()
+        print(f"🔧 MCP PII Tools 설정 - Provider: {provider_config['provider_type'].upper()}, Model: {provider_config['model_id']}", file=sys.stderr)
+    except Exception as e:
+        print(f"⚠️ Provider 설정 로드 실패: {e}", file=sys.stderr)
+    
+    # PII 탐지기 초기화 (Provider 정보 출력을 위해)
+    try:
+        detector = get_detector()
+        print(f"✅ MCP PII Tools 준비 완료 - Provider: {detector.provider_type.upper()}, Model: {detector.model_id}", file=sys.stderr)
+    except Exception as e:
+        print(f"❌ MCP PII Tools 초기화 실패: {e}", file=sys.stderr)
 
     # STDIO 전송으로 서버 실행 (Claude/Inspector가 붙음)
     mcp.run(transport="stdio")
